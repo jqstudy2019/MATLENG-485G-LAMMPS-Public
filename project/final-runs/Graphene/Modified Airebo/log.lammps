@@ -1,0 +1,462 @@
+LAMMPS (3 Aug 2022)
+  using 8 OpenMP thread(s) per MPI task
+package omp 0
+using multi-threaded neighbor list subroutines
+# LAMMPS input script
+# Author : John Quinn
+
+######################################################################################
+##	LAMMPS INPUT SCRIPT FILE
+##	AUTHOR:	         John Quinn
+##
+##  Oringally adapted from CNT Tensile test code written by Phani Ravi Teja Nunna for MATLENG 485G @ UWM
+##
+##  OBJECTIVE:		Simulate uniaxial tensile test and output data
+##
+##  RUN COMMAND:	lmp in.Tensile.lmp
+##
+##  Change Log:
+##      Orignal File was from SWCNT_Tensile_V1
+##
+##      Added Changes for Graphene Sheet
+##          Adjust Groups and Grips for Sheet
+##              Swtich to X Axis Grips ; Y Axis Grips: Do both?
+##
+##      Decresed Rate by an order of magnitude for better videos
+##          Also updates averages calcualtions to happen more often too
+######################################################################################
+
+clear
+  using 8 OpenMP thread(s) per MPI task
+package omp 0
+using multi-threaded neighbor list subroutines
+
+##########################################################################
+##	DEFINING VARIABLES RELATED TO SIMULATION NAMING                  	##
+##########################################################################
+variable        Sim_Name string Graphene_V3
+variable        Data_File_Name string Graphene_V3.lmpdat
+variable        Potential_Style string airebo
+variable        Potential_File_Name string mod.CH.airebo
+
+##########################################################################
+##	DEFINING VARIABLES REQUIRED FOR INITIALIZING THE SIMULATION CELL	##
+##########################################################################
+
+variable		Dim		equal	3				# No. of Dimensions of the simulation cell
+
+variable		Sheet_X		  equal	30		# X Length of the Graphene Sheet in Angstroms
+
+variable		Sheet_Y		  equal	30		# y Length of the Graphene Sheet in Angstroms
+variable		Sheet_Z		  equal 3.4   # THickness of the Graphene Sheet in Angstroms based on https://www.sciencedirect.com/science/article/pii/S0008622316305772#fig9
+
+# Lower and upper bounds of the simulation cell to include vacuum around the CNT
+variable		XLo		equal	-10.701916
+variable		XHi		equal	19.298084
+variable        XCenter  equal   (${XHi}+${XLo})*.5
+variable        XCenter  equal   (19.298084+${XLo})*.5
+variable        XCenter  equal   (19.298084+-10.701916)*.5
+
+variable		YLo		equal	-9.328000
+variable		YHi		equal	20.672000
+variable        YCenter  equal   (${YHi}+${YLo})*.5
+variable        YCenter  equal   (20.672+${YLo})*.5
+variable        YCenter  equal   (20.672+-9.328)*.5
+
+variable		ZLo		equal	-5
+variable		ZHi		equal	5
+variable        ZCenter  equal   (${ZHi}+${ZLo})*.5
+variable        ZCenter  equal   (5+${ZLo})*.5
+variable        ZCenter  equal   (5+-5)*.5
+
+variable		Jaw		equal		11		# Length of vacuum + CNT atoms to be treated as grips
+variable        Jawoffset equal (${Sheet_X}*.5)-${Jaw}
+variable        Jawoffset equal (30*.5)-${Jaw}
+variable        Jawoffset equal (30*.5)-11
+variable		Left		equal	${XCenter}-${Jawoffset}	# Position of the left (X Low) grip
+variable		Left		equal	4.298084-${Jawoffset}	
+variable		Left		equal	4.298084-4	
+variable		Right		equal	${XCenter}+${Jawoffset}	# Position of the right (X High)  grip
+variable		Right		equal	4.298084+${Jawoffset}	
+variable		Right		equal	4.298084+4	
+variable		Deformed_X		  equal	${Right}-${Left}
+variable		Deformed_X		  equal	8.298084-${Left}
+variable		Deformed_X		  equal	8.298084-0.298084
+variable		BodyV	equal	${Deformed_X}*${Sheet_Y}*${Sheet_Z}		# Volume of SHeet being tested
+variable		BodyV	equal	8*${Sheet_Y}*${Sheet_Z}		
+variable		BodyV	equal	8*30*${Sheet_Z}		
+variable		BodyV	equal	8*30*3.4		
+
+variable		MassC	equal	12.01			# Mass of C atom in a.m.u
+
+######################################################################################
+##	DEFINING VARIABLES REQUIRED FOR CONTROLLING THE MOLECULAR DYNAMICS PARAMETERS	##
+######################################################################################
+
+variable		RCut	equal	2.5				# Cut-off radius for the interatomic potential
+variable		Skin	equal	2.0				# Skin distance for the neighbor-list radius
+
+variable		Every	equal	1				# Neighbor-list build frequency
+variable		Delay	equal	5*${Every}		# No. of timesteps to delay building neighbor-lists after the previous build
+variable		Delay	equal	5*1		
+
+variable		Seed	equal	5683			# Seed value for the random number generator (RNG)
+
+variable		DT		equal	1.0e-3			# Timestep size in ps
+
+variable		NDTEq	equal	5e4				# No. of timesteps for equilibration
+variable		NDTTens	equal	4e5				# No. of timesteps for tensile deformation
+
+variable		TEq		equal	300.0			# Equilibration temperature in K
+variable		TDamp	equal	1.0e2*${DT}		# Temperature damping coefficient of the thermostat in ps
+variable		TDamp	equal	1.0e2*0.001		
+
+##########################################################################
+##	DEFINING VARIABLES REQUIRED FOR CONTROLLING THE TENSILE DEFORMATION	##
+##########################################################################
+
+variable		PRate	equal	1.0e-2	# Pull rate of the tensile deformation in A/ps
+
+######################################################################
+##	DEFINING THE VARIABLES REQUIRED FOR CONTROLLING THE DATA OUTPUT	##
+######################################################################
+
+variable		N		equal	1e2		# Data & dump ouptput frequency
+
+# Settings for outputting averaged stress-strain values
+variable		NEvery	equal	1						# Use input values every this many timesteps
+variable		NRepeat	equal	$N/10					# No. of times to use input values for calculating averages
+variable		NRepeat	equal	100/10					
+variable		NFreq	equal	${NEvery}*${NRepeat}	# Calculate averages every this many timesteps
+variable		NFreq	equal	1*${NRepeat}	
+variable		NFreq	equal	1*10	
+
+######################################################################
+##	DEFINING THE VARIABLES REQUIRED FOR MINIMIZATION
+######################################################################
+
+variable		ETol	equal	1.0e-10	# Energy tolerance
+variable		FTol	equal	1.0e-10	# Force tolerance
+variable		MaxIter	equal	1.0e6	# Max. no. of iterations
+variable		MaxEval	equal	1.0e6		# Max. no. of force evaluations
+
+##################################
+##	INITIALIZING THE SIMULATION	##
+##################################
+
+package			omp	0
+using multi-threaded neighbor list subroutines
+suffix			omp
+
+units			metal
+dimension		${Dim}
+dimension		3
+boundary		f	f	f
+
+atom_style      full
+atom_modify     map yes
+
+##############################################################
+##	DEFINING THE SIMULATION CELL & SPECIFYING THE REGIONS	##
+##############################################################
+read_data		${Data_File_Name}
+read_data		Graphene_V3.lmpdat
+Reading data file ...
+  orthogonal box = (-10.701916 -9.328 -5) to (19.298084 20.672 5)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  60 atoms
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     0 = max # of 1-2 neighbors
+     0 = max # of 1-3 neighbors
+     0 = max # of 1-4 neighbors
+     1 = max # of special neighbors
+  special bonds CPU = 0.001 seconds
+  read_data CPU = 0.017 seconds
+
+region			RLeft	block	     INF ${Left} INF INF INF INF	side	in	units	box
+region			RLeft	block	     INF 0.298084 INF INF INF INF	side	in	units	box
+region			RRight	block	     ${Right} INF INF INF INF INF	side	in	units	box
+region			RRight	block	     8.298084 INF INF INF INF INF	side	in	units	box
+
+group			GLeft	region	RLeft
+12 atoms in group GLeft
+group			GRight	region	RRight
+12 atoms in group GRight
+
+group			GBound	union		GLeft	GRight
+24 atoms in group GBound
+group			GBody	subtract	all		GBound
+36 atoms in group GBody
+set             group GBound type 2
+Setting atom values ...
+  24 settings made for type
+##############################################
+##	SPECIFYING THE INTER-ATOMIC POTENTIAL	##
+##############################################
+
+mass			*	${MassC}
+mass			*	12.01
+
+pair_style		${Potential_Style}	${RCut}	1	0
+pair_style		airebo	${RCut}	1	0
+pair_style		airebo	2.5	1	0
+
+pair_coeff		*	*	${Potential_File_Name}	C C
+pair_coeff		*	*	mod.CH.airebo	C C
+Reading airebo potential file mod.CH.airebo with DATE: 2011-10-25
+
+neighbor		${Skin}	bin
+neighbor		2	bin
+neigh_modify	delay	${Delay}	every	${Every}	check yes
+neigh_modify	delay	5	every	${Every}	check yes
+neigh_modify	delay	5	every	1	check yes
+
+
+##########################################################################
+##	DEFINING THE COMPUTATIONS REQUIRED FOR DETERMINING THE OUTPUT DATA 	##
+##########################################################################
+
+compute			BodyT	GBody	temp
+compute_modify	BodyT	dynamic yes
+
+compute			Stress	GBody	stress/atom	NULL
+compute			BodySt	GBody	reduce	sum	c_Stress[1]
+
+# Sigma XX of the CNT Body in GPa
+variable		SigXX	equal	c_BodySt/${BodyV}*1.0e-4
+variable		SigXX	equal	c_BodySt/816*1.0e-4
+variable		SXX		equal	v_SigXX
+
+##################################################################################
+##	PERFORMING ENERGY MINIMIZATION TO IMPLEMENT THE DISLOCATION DISSOCIATION	##
+##################################################################################
+print			"	"
+	
+print			"	::	Performing Energy Minimization 	::	"
+	::	Performing Energy Minimization 	::	
+print			"	"
+	
+
+reset_timestep	0
+
+thermo_style	custom step etotal enthalpy lx ly lz pxx pyy pzz v_SXX
+thermo			$N
+thermo			100
+
+fix				min_GPa		all		ave/time	${NEvery}	${NRepeat}	${NFreq}	v_SXX		file	out.${Sim_Name}-Minimization-GPa.csv
+fix				min_GPa		all		ave/time	1	${NRepeat}	${NFreq}	v_SXX		file	out.${Sim_Name}-Minimization-GPa.csv
+fix				min_GPa		all		ave/time	1	10	${NFreq}	v_SXX		file	out.${Sim_Name}-Minimization-GPa.csv
+fix				min_GPa		all		ave/time	1	10	10	v_SXX		file	out.${Sim_Name}-Minimization-GPa.csv
+fix				min_GPa		all		ave/time	1	10	10	v_SXX		file	out.Graphene_V3-Minimization-GPa.csv
+
+dump			Min		all		custom	$N	dump.${Sim_Name}-Tens-1.lammpstrj	id	type	element	mass	xs	ys	zs vx	vy	vz	fx	fy	fz	c_Stress[1]	c_Stress[2]	c_Stress[3]	c_Stress[4]	c_Stress[5]	c_Stress[6]
+dump			Min		all		custom	100	dump.${Sim_Name}-Tens-1.lammpstrj	id	type	element	mass	xs	ys	zs vx	vy	vz	fx	fy	fz	c_Stress[1]	c_Stress[2]	c_Stress[3]	c_Stress[4]	c_Stress[5]	c_Stress[6]
+dump			Min		all		custom	100	dump.Graphene_V3-Tens-1.lammpstrj	id	type	element	mass	xs	ys	zs vx	vy	vz	fx	fy	fz	c_Stress[1]	c_Stress[2]	c_Stress[3]	c_Stress[4]	c_Stress[5]	c_Stress[6]
+dump_modify		Min		element	C C	flush yes
+
+min_style		cg
+minimize		${ETol} ${FTol} ${MaxIter} ${MaxEval}
+minimize		1e-10 ${FTol} ${MaxIter} ${MaxEval}
+minimize		1e-10 1e-10 ${MaxIter} ${MaxEval}
+minimize		1e-10 1e-10 1000000 ${MaxEval}
+minimize		1e-10 1e-10 1000000 1000000
+Switching to 'neigh_modify every 1 delay 0 check yes' setting during minimization
+Last active /omp style is pair_style airebo/omp
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 10.5
+  ghost atom cutoff = 10.5
+  binsize = 5.25, bins = 6 6 2
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair airebo/omp, perpetual
+      attributes: full, newton on, ghost, omp
+      pair build: full/bin/ghost/omp
+      stencil: full/ghost/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 18.78 | 18.78 | 18.78 Mbytes
+   Step         TotEng        Enthalpy          Lx             Ly             Lz            Pxx            Pyy            Pzz           v_SXX     
+         0  -408.04311     -436.7058       30             30             10            -6221.152      -9086.4107      0              3.3747411    
+        37  -409.52254     -409.5247       30             30             10            -0.70459193    -0.45105742     0             -0.149075     
+Loop time of 0.0101755 on 8 procs for 37 steps with 60 atoms
+
+921.3% CPU use with 1 MPI tasks x 8 OpenMP threads
+
+Minimization stats:
+  Stopping criterion = energy tolerance
+  Energy initial, next-to-last, final = 
+      -408.04311271048  -409.522537193196  -409.522537218965
+  Force two-norm initial, final = 11.272084 0.0015380838
+  Force max component initial, final = 2.8378168 0.00040913402
+  Final line search alpha, max atom move = 1 0.00040913402
+  Iterations, force evaluations = 37 74
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0084903  | 0.0084903  | 0.0084903  |   0.0 | 83.44
+Bond    | 9.29e-05   | 9.29e-05   | 9.29e-05   |   0.0 |  0.91
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.0001746  | 0.0001746  | 0.0001746  |   0.0 |  1.72
+Output  | 0          | 0          | 0          |   0.0 |  0.00
+Modify  | 0.0005194  | 0.0005194  | 0.0005194  |   0.0 |  5.10
+Other   |            | 0.0008983  |            |       |  8.83
+
+Nlocal:             60 ave          60 max          60 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:              0 ave           0 max           0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+FullNghs:         3114 ave        3114 max        3114 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 3114
+Ave neighs/atom = 51.9
+Ave special neighs/atom = 0
+Neighbor list builds = 0
+Dangerous builds = 0
+
+undump          Min
+unfix			min_GPa
+##################################################
+##	INITIALIZING VELOCITIES FOR THE BODY ATOMS	##
+##################################################
+
+print			" "
+ 
+print			"	::	Initializing the Atomic Velocities @ ${TEq}K according to the Maxwell Boltzmann Distribution	::	"
+	::	Initializing the Atomic Velocities @ 300K according to the Maxwell Boltzmann Distribution	::	
+print			"	"
+	
+
+velocity		GBody	create	${TEq}	${Seed}	dist	gaussian	mom yes	rot yes	temp BodyT
+velocity		GBody	create	300	${Seed}	dist	gaussian	mom yes	rot yes	temp BodyT
+velocity		GBody	create	300	5683	dist	gaussian	mom yes	rot yes	temp BodyT
+velocity		GBody	zero	linear
+velocity		GBody	zero	angular
+velocity		GBody	scale	${TEq}
+velocity		GBody	scale	300
+
+###############################################################
+##  PERFROMING NVT EQUILIBRATION TO THE REQUIRED TEMPERATURE ##
+###############################################################
+
+print			""
+
+print			"	::	Performing NVT Equilibration to ${TEq}K	::	"
+	::	Performing NVT Equilibration to 300K	::	
+print			""
+
+
+timestep		${DT}
+timestep		0.001
+reset_timestep	0
+
+fix				NVE		all		nve
+fix				CSVR	GBody	temp/csvr	${TEq}	${TEq}	${TDamp}	${Seed}
+fix				CSVR	GBody	temp/csvr	300	${TEq}	${TDamp}	${Seed}
+fix				CSVR	GBody	temp/csvr	300	300	${TDamp}	${Seed}
+fix				CSVR	GBody	temp/csvr	300	300	0.1	${Seed}
+fix				CSVR	GBody	temp/csvr	300	300	0.1	5683
+
+fix				Grip	GBound	setforce	0.0		0.0		0.0
+fix				GPa		all		ave/time	${NEvery}	${NRepeat}	${NFreq}	v_SXX		file	out.${Sim_Name}-Stress-Relax-GPa.csv
+fix				GPa		all		ave/time	1	${NRepeat}	${NFreq}	v_SXX		file	out.${Sim_Name}-Stress-Relax-GPa.csv
+fix				GPa		all		ave/time	1	10	${NFreq}	v_SXX		file	out.${Sim_Name}-Stress-Relax-GPa.csv
+fix				GPa		all		ave/time	1	10	10	v_SXX		file	out.${Sim_Name}-Stress-Relax-GPa.csv
+fix				GPa		all		ave/time	1	10	10	v_SXX		file	out.Graphene_V3-Stress-Relax-GPa.csv
+
+thermo_style	custom	step	time	pe	temp	c_BodyT	pxx	v_SigXX
+thermo			$N
+thermo			100
+thermo_modify	lost 	warn	norm yes	flush yes
+
+dump			Eq		all		custom	$N	dump.${Sim_Name}-Tens-2.lammpstrj	id	type	element	mass	xs	ys	zs vx	vy	vz	fx	fy	fz	c_Stress[1]	c_Stress[2]	c_Stress[3]	c_Stress[4]	c_Stress[5]	c_Stress[6]
+dump			Eq		all		custom	100	dump.${Sim_Name}-Tens-2.lammpstrj	id	type	element	mass	xs	ys	zs vx	vy	vz	fx	fy	fz	c_Stress[1]	c_Stress[2]	c_Stress[3]	c_Stress[4]	c_Stress[5]	c_Stress[6]
+dump			Eq		all		custom	100	dump.Graphene_V3-Tens-2.lammpstrj	id	type	element	mass	xs	ys	zs vx	vy	vz	fx	fy	fz	c_Stress[1]	c_Stress[2]	c_Stress[3]	c_Stress[4]	c_Stress[5]	c_Stress[6]
+dump_modify		Eq		element	C C	flush yes
+
+run_style		verlet
+run				${NDTEq}
+run				50000
+Last active /omp style is pair_style airebo/omp
+Per MPI rank memory allocation (min/avg/max) = 17.65 | 17.65 | 17.65 Mbytes
+   Step          Time          PotEng          Temp         c_BodyT          Pxx          v_SigXX    
+         0   0             -6.8253756      177.9661       300            189.68332     -0.35906167   
+       100   0.1           -6.8083822      134.72491      227.1077       186.7088       0.079523063  
+       200   0.2           -6.8042642      150.48781      253.67944      1057.7932     -0.77078634   
+       300   0.3           -6.8051757      151.70477      255.7309      -836.38349      0.87428607   
+       400   0.4           -6.8068479      187.66644      316.35201      496.80745     -0.84379126   
+       500   0.5           -6.8035806      155.86333      262.74105      292.04177     -1.080173     
+       600   0.6           -6.7978         174.23575      293.7117       771.2034      -1.3550814    
+       700   0.7           -6.7987604      164.91969      278.00747     -306.78353      0.25026562   
+       800   0.8           -6.7982734      201.77668      340.13783      250.51304     -0.12527037   
+       900   0.9           -6.8005705      189.19598      318.93037     -15.755865      0.0015987006 
+      1000   1             -6.7984827      228.11341      384.53404     -347.72199      0.10395943   
+      1100   1.1           -6.7988118      168.16301      283.47479     -769.84736      0.37791032   
+      1200   1.2           -6.8034977      176.87079      298.15361     -635.97459      0.59287779   
+      1300   1.3           -6.8008217      157.50923      265.51556     -1865.6895      1.4224568    
+      1400   1.4           -6.8023271      198.53832      334.67887      288.06104     -0.091189152  
+      1500   1.5           -6.7967195      210.52182      354.87964      60.347533      0.088607829  
+      1600   1.6           -6.7976206      181.42984      305.83888      1494.4114     -1.4453994    
+      1700   1.7           -6.7985849      203.40702      342.88611     -418.73932      0.33827871   
+      1800   1.8           -6.8021668      180.1477       303.67755     -166.62552     -0.025954066  
+      1900   1.9           -6.8006774      176.09041      296.83812      399.10548     -0.73055624   
+      2000   2             -6.7990755      177.27552      298.83588     -855.27606      0.0012734231 
+      2100   2.1           -6.8031814      221.079        372.67603      936.15755     -1.1686624    
+      2200   2.2           -6.8031379      218.57175      368.44952     -1521.7048      1.2026654    
+      2300   2.3           -6.7966555      193.3506       325.93386     -241.24412      0.28624751   
+      2400   2.4           -6.7983861      206.66957      348.38585      77.310247      0.29662215   
+      2500   2.5           -6.8010875      153.1083       258.09684      268.75715     -0.17800193   
+      2600   2.6           -6.8017015      147.29484      248.29701      318.06417     -0.6945247    
+      2700   2.7           -6.8054714      162.55546      274.02206     -403.56788      0.42996625   
+      2800   2.8           -6.8037675      172.95413      291.55125     -801.97803      0.49535531   
+      2900   2.9           -6.8045746      168.94045      284.78533      32.401445     -0.58449831   
+      3000   3             -6.8003304      163.04414      274.84584      451.95633     -1.4011738    
+      3100   3.1           -6.804991       217.74634      367.05811      2396.4853     -2.0028542    
+      3200   3.2           -6.80191        173.02578      291.67202     -338.59179      0.64167543   
+      3300   3.3           -6.8119114      175.91783      296.54721     -149.27272      0.24229328   
+      3400   3.4           -6.8064579      159.14887      268.27952     -799.3614       0.37110626   
+      3500   3.5           -6.8068697      182.50583      307.65269      131.8622      -1.0567283    
+      3600   3.6           -6.8021228      139.86536      235.77303      1446.865      -0.93487334   
+      3700   3.7           -6.8041884      129.03013      217.50793     -1130.8298      0.85950442   
+      3800   3.8           -6.8058918      191.68704      323.12958      521.98436     -0.40422042   
+      3900   3.9           -6.8025031      196.42298      331.11302     -698.90056      0.65223212   
+      4000   4             -6.7950461      178.47264      300.85389      188.47232     -0.5124674    
+      4100   4.1           -6.8026249      201.78136      340.14572      246.48045     -0.366644     
+      4200   4.2           -6.8054656      178.73138      301.29003     -715.24613      0.40054732   
+      4300   4.3           -6.8022763      177.98754      300.03614     -231.38735      0.22167992   
+      4400   4.4           -6.8063544      155.83568      262.69442     -860.12761      0.79245874   
+      4500   4.5           -6.8037771      209.8087       353.67753     -1429.8936      0.63539022   
+      4600   4.6           -6.802879       184.35455      310.7691       88.958374     -0.19066875   
+      4700   4.7           -6.7984356      166.32194      280.37127      111.50133      0.0088755868 
+      4800   4.8           -6.8062122      202.55664      341.45261      602.976        0.050574358  
+      4900   4.9           -6.8027346      189.57436      319.56821     -389.6787       0.39692444   
+      5000   5             -6.8051502      180.01954      303.46152      228.44454     -0.5926794    
+      5100   5.1           -6.8027945      155.46331      262.06672      255.98125     -0.48664732   
+      5200   5.2           -6.8084537      142.45769      240.14297     -493.76623     -0.37459765   
+      5300   5.3           -6.8080604      157.9848       266.31723     -534.12875      0.19133576   
+      5400   5.4           -6.8066671      167.76272      282.80002     -663.17603      0.68806839   
+      5500   5.5           -6.8041549      177.112        298.56023      959.84306     -0.64084872   
+      5600   5.6           -6.8030066      136.6963       230.4309       520.86773     -0.47183571   
+      5700   5.7           -6.8036181      166.80582      281.18696      810.50296     -1.076116     
+      5800   5.8           -6.800314       160.14636      269.961       -710.76071      0.86148911   
+      5900   5.9           -6.8034308      165.91005      279.67693     -324.79427     -0.16109331   
+      6000   6             -6.7973716      189.2813       319.0742      -617.52282     -0.65364488   
+      6100   6.1           -6.8048198      219.05916      369.27116     -156.05539      0.23931078   
+      6200   6.2           -6.8029205      191.06036      322.07318     -423.82328      0.5813576    
+      6300   6.3           -6.8024323      167.86198      282.96734     -258.76671      0.38250697   
+      6400   6.4           -6.8049156      159.22683      268.41094     -400.75793      0.63640509   
+      6500   6.5           -6.8031649      170.19655      286.90275      733.16017     -0.92951248   
+      6600   6.6           -6.8009331      189.06185      318.70427      212.08083     -0.27722919   
+      6700   6.7           -6.8010226      214.23657      361.14165      10.466041     -0.56374392   
+      6800   6.8           -6.8002105      195.03053      328.76575     -451.46479      0.41989434   
+      6900   6.9           -6.8022568      240.79613      405.91347      307.29142     -0.66365896   
+      7000   7             -6.8029292      196.35628      331.00059      177.99323     -0.35790304   
+      7100   7.1           -6.8030287      209.89307      353.81975      316.68067     -0.27830656   
+      7200   7.2           -6.8009072      196.12697      330.61404      944.5305      -0.87227637   
+      7300   7.3           -6.8014862      173.14431      291.87184     -14.708862     -0.61622164   

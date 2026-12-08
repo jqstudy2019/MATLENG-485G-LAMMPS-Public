@@ -1,0 +1,22 @@
+# Windows / OneDrive
+Thumbs.db
+desktop.ini
+*.lnk
+
+# macOS
+.DS_Store
+
+# Office lock / temp files
+~$*
+
+# Editors
+.vscode/
+.idea/
+
+# Large LAMMPS outputs (trajectories, restarts) — not tracked
+*.lammpstrj
+*.dump
+dump.*
+*.restart
+restart.*
+*.mp4
