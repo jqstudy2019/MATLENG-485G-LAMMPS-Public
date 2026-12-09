@@ -40,6 +40,7 @@ Output filenames come from each script's `Sim_Name` variable, which wasn't alway
 
 The folder name, and the `pair_style` in the script and `log.lammps`, tell you which potential was actually used.
 
+# MATLENG 485G -  Term Project
 ## Potentials compared
 
 | Folder name | `pair_style` | Potential file |
